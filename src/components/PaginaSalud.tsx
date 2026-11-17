@@ -33,7 +33,13 @@ export type FichaSalud = {
   tinta?: string; // color oscuro de la marca
   hoja?: string; // tinte claro de la marca
   fuentes?: { que: string; de: string; url?: string }[];
+  // Enlace con el directorio (17 nov 2026). Todos opcionales: si faltan, no se pinta nada.
+  npi?: string;
+  registro_slug?: string; // slug de la ficha en registromedicopr.com/especialista/<slug>
+  indexable?: boolean; // true solo cuando el dueno dijo que si
 };
+
+export type OtroProfesional = { slug: string; nombre: string; detalle: string };
 
 type Props = {
   id: string;
@@ -41,6 +47,7 @@ type Props = {
   telefono: string;
   ficha: FichaSalud;
   sinPermiso: boolean;
+  otros?: OtroProfesional[];
 };
 
 function soloDigitos(t: string) {
@@ -57,7 +64,9 @@ function Icono({ d }: { d: string }) {
 const TEL = "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2z";
 const PIN = "M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z M12 10m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0";
 
-export default function PaginaSalud({ id, nombre, telefono, ficha, sinPermiso }: Props) {
+const SLUG_OK = /^[a-z0-9][a-z0-9-]*$/;
+
+export default function PaginaSalud({ id, nombre, telefono, ficha, sinPermiso, otros }: Props) {
   const tinta = ficha.tinta || "#134e4a";
   const hoja = ficha.hoja || "#f0fdfa";
   const marca = ficha.nombre_comercial || nombre;
@@ -65,6 +74,17 @@ export default function PaginaSalud({ id, nombre, telefono, ficha, sinPermiso }:
   const mapa = ficha.direccion
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${marca}, ${ficha.direccion}, Puerto Rico`)}`
     : null;
+
+  const slugRegistro =
+    typeof ficha.registro_slug === "string" && SLUG_OK.test(ficha.registro_slug) ? ficha.registro_slug : null;
+  const enlacesRegistro: { href: string; texto: string }[] = [];
+  if (slugRegistro) {
+    enlacesRegistro.push({
+      href: `https://registromedicopr.com/especialista/${slugRegistro}`,
+      texto: "Su ficha en el Registro",
+    });
+  }
+  const otrosVisibles = Array.isArray(otros) ? otros.slice(0, 6) : [];
 
   const botonLlamar = (
     <a
@@ -264,6 +284,46 @@ export default function PaginaSalud({ id, nombre, telefono, ficha, sinPermiso }:
             Llamar al {telefono}
           </a>
         </section>
+
+        {/* EN EL REGISTRO Y OTROS CON PAGINA */}
+        {enlacesRegistro.length > 0 && (
+          <section className="mt-12">
+            <h2 className="text-[28px] font-semibold" style={{ fontFamily: "var(--f-display), Georgia, serif" }}>
+              En el Registro Médico de Puerto Rico
+            </h2>
+            <ul className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              {enlacesRegistro.map((l) => (
+                <li key={l.href}>
+                  <a
+                    href={l.href}
+                    className="flex min-h-12 items-center rounded-full border-2 px-5 text-[17px] font-bold"
+                    style={{ borderColor: tinta, color: tinta }}
+                  >
+                    {l.texto}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {otrosVisibles.length > 0 && (
+          <section className="mt-12">
+            <h2 className="text-[28px] font-semibold" style={{ fontFamily: "var(--f-display), Georgia, serif" }}>
+              Otros profesionales con página
+            </h2>
+            <ul className="mt-4 divide-y divide-[#e2e8f0] border-y border-[#e2e8f0]">
+              {otrosVisibles.map((o) => (
+                <li key={o.slug}>
+                  <a href={`/${o.slug}`} className="flex min-h-12 flex-col justify-center py-3">
+                    <span className="text-[20px] font-bold" style={{ color: tinta }}>{o.nombre}</span>
+                    {o.detalle && <span className="text-[17px] text-[#334155]">{o.detalle}</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* DE DONDE SALE CADA COSA */}
         <footer className="mt-10 pb-16 text-base text-[#475569]">

@@ -7,7 +7,7 @@ import ChatWidget from "@/components/ChatWidget";
 import Gallery from "@/components/Gallery";
 import CTAButton from "@/components/CTAButton";
 import TrackPageView from "@/components/TrackPageView";
-import PaginaSalud, { type FichaSalud } from "@/components/PaginaSalud";
+import PaginaSalud, { type FichaSalud, type OtroProfesional } from "@/components/PaginaSalud";
 
 // Ficha de salud (16 nov 2026): datos que el mismo profesional puso en su reclamo
 // del Registro Medico PR. Viven en chat_config.ficha para no cambiar la tabla.
@@ -19,6 +19,37 @@ type Ficha = FichaSalud;
 function leerFicha(pro: Professional): Ficha | null {
   const f = (pro.chat_config as unknown as { ficha?: Ficha } | null)?.ficha;
   return f && typeof f === "object" ? f : null;
+}
+
+// Otros profesionales con pagina (17 nov 2026). Solo los que ya son publicos (indexable o con
+// permiso): una vista previa no se anuncia desde otra pagina. Falla cerrada: error = [].
+async function getOtros(slugActual: string): Promise<OtroProfesional[]> {
+  try {
+    const { data, error } = await supabase
+      .from("professionals")
+      .select("slug,name,profession,chat_config")
+      .eq("is_active", true)
+      .neq("slug", slugActual)
+      .not("chat_config->ficha", "is", null)
+      .order("name", { ascending: true })
+      .range(0, 199);
+    if (error || !data) return [];
+    const out: OtroProfesional[] = [];
+    for (const r of data as Pick<Professional, "slug" | "name" | "profession" | "chat_config">[]) {
+      const f = leerFicha(r as Professional);
+      if (!f || !r.slug || r.slug === slugActual) continue;
+      if (!(f.indexable === true || tienePermisoPublico(r.slug))) continue;
+      out.push({
+        slug: r.slug,
+        nombre: f.nombre_comercial || r.name,
+        detalle: [r.profession, f.pueblo].filter(Boolean).join(" · "),
+      });
+      if (out.length >= 6) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 async function getProfessional(slug: string): Promise<Professional | null> {
@@ -42,7 +73,10 @@ export async function generateMetadata({
   // Sin permiso del dueno la pagina existe pero NO se indexa. 6 de las 7 filas de
   // `professionals` son plantillas de demostracion de personas reales que nunca
   // pidieron una pagina. Ver src/lib/consentimiento.ts.
-  const robots = tienePermisoPublico(slug)
+  // 17 nov 2026: una pagina de salud tambien es publica con ficha.indexable === true
+  // (el dueno dijo que si). Lo que no es de salud no cambia.
+  const fichaRobots = leerFicha(pro);
+  const robots = tienePermisoPublico(slug) || fichaRobots?.indexable === true
     ? undefined
     : { index: false, follow: false, nocache: true,
         googleBot: { index: false, follow: false } };
@@ -77,13 +111,15 @@ export default async function ProfessionalPage({
   const ficha = leerFicha(pro);
 
   if (ficha) {
+    const otros = await getOtros(slug);
     return (
       <PaginaSalud
         id={pro.id}
         nombre={pro.name}
         telefono={pro.phone}
         ficha={ficha}
-        sinPermiso={!tienePermisoPublico(slug)}
+        sinPermiso={!(tienePermisoPublico(slug) || ficha.indexable === true)}
+        otros={otros}
       />
     );
   }
