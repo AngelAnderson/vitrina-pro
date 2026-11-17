@@ -40,6 +40,10 @@ export default async function Home() {
     notFound();
   }
 
+  // Paginas de salud del Registro (16 nov 2026): pagina.registromedicopr.com/<slug>.
+  // La raiz no ensena a nadie: 404.
+  if (host.startsWith("pagina.registromedicopr.com")) notFound();
+
   // Default (vitrina-pro template host): route to the first professional.
   redirect("/dra-ana");
 }

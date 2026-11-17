@@ -7,6 +7,19 @@ import ChatWidget from "@/components/ChatWidget";
 import Gallery from "@/components/Gallery";
 import CTAButton from "@/components/CTAButton";
 import TrackPageView from "@/components/TrackPageView";
+import PaginaSalud, { type FichaSalud } from "@/components/PaginaSalud";
+
+// Ficha de salud (16 nov 2026): datos que el mismo profesional puso en su reclamo
+// del Registro Medico PR. Viven en chat_config.ficha para no cambiar la tabla.
+// Con ficha, la pagina NO dice "en Cabo Rojo" (son de todo PR), no trae chat
+// (nadie autorizo un asistente que conteste por un consultorio medico) y ensena
+// horario, direccion y planes tal como la oficina los indico.
+type Ficha = FichaSalud;
+
+function leerFicha(pro: Professional): Ficha | null {
+  const f = (pro.chat_config as unknown as { ficha?: Ficha } | null)?.ficha;
+  return f && typeof f === "object" ? f : null;
+}
 
 async function getProfessional(slug: string): Promise<Professional | null> {
   const { data } = await supabase
@@ -34,15 +47,18 @@ export async function generateMetadata({
     : { index: false, follow: false, nocache: true,
         googleBot: { index: false, follow: false } };
 
+  const ficha = leerFicha(pro);
+  const lugar = ficha ? ficha.pueblo || "Puerto Rico" : "Cabo Rojo";
+
   return {
     ...(robots ? { robots } : {}),
-    title: `${pro.name} — ${pro.profession} en Cabo Rojo`,
+    title: `${ficha?.nombre_comercial || pro.name} - ${pro.profession} en ${lugar}`,
     description:
       pro.tagline ||
-      `${pro.name}, ${pro.profession} en Cabo Rojo, Puerto Rico. Llama al ${pro.phone}.`,
+      `${pro.name}, ${pro.profession} en ${lugar}, Puerto Rico. Llama al ${pro.phone}.`,
     openGraph: {
-      title: `${pro.name} — ${pro.profession}`,
-      description: pro.tagline || `${pro.profession} en Cabo Rojo`,
+      title: `${pro.name} - ${pro.profession}`,
+      description: pro.tagline || `${pro.profession} en ${lugar}`,
       type: "website",
     },
   };
@@ -58,6 +74,19 @@ export default async function ProfessionalPage({
   if (!pro) notFound();
 
   const accentColor = pro.accent_color || "#0d9488";
+  const ficha = leerFicha(pro);
+
+  if (ficha) {
+    return (
+      <PaginaSalud
+        id={pro.id}
+        nombre={pro.name}
+        telefono={pro.phone}
+        ficha={ficha}
+        sinPermiso={!tienePermisoPublico(slug)}
+      />
+    );
+  }
 
   return (
     <main className="min-h-screen bg-white">
